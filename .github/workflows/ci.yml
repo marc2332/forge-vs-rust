@@ -72,12 +72,12 @@ jobs:
         run: |
           target_dir="target/rust-$BUILD_PROFILE"
           time cargo build --locked --profile "$BUILD_PROFILE" --target-dir "$target_dir"
-          binary_size=$(wc -c < "$target_dir/$BINARY_PROFILE_DIR/forge-test")
-          printf 'Rust binary size: %d bytes\n' "$binary_size" | tee -a "$GITHUB_STEP_SUMMARY"
+          binary_size_mb=$(wc -c < "$target_dir/$BINARY_PROFILE_DIR/forge-test" | LC_ALL=C awk '{ printf "%.2f", $1 / 1000000 }')
+          printf 'Rust binary size: %s MB\n' "$binary_size_mb" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Build with Forge
         run: |
           target_dir="target/forge-$BUILD_PROFILE"
           time forge build --locked --profile "$BUILD_PROFILE" --target-dir "$target_dir"
-          binary_size=$(wc -c < "$target_dir/$BINARY_PROFILE_DIR/forge-test")
-          printf 'Forge binary size: %d bytes\n' "$binary_size" | tee -a "$GITHUB_STEP_SUMMARY"
+          binary_size_mb=$(wc -c < "$target_dir/$BINARY_PROFILE_DIR/forge-test" | LC_ALL=C awk '{ printf "%.2f", $1 / 1000000 }')
+          printf 'Forge binary size: %s MB\n' "$binary_size_mb" | tee -a "$GITHUB_STEP_SUMMARY"
