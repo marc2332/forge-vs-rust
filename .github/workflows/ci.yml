@@ -1,0 +1,89 @@
+name: Rust and Forge builds
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: nightly-2026-11-13
+  FORGE_VERSION: v0.1.2
+  FORGE_COMMIT: ea3c9c16ea030c49f515d4c52eb50c08c5d535aa
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            plugin: librustc_codegen_forge.so
+            panic: unwind
+          - os: macos-15
+            plugin: librustc_codegen_forge.dylib
+            panic: unwind
+          - os: windows-2025
+            plugin: rustc_codegen_forge.dll
+            panic: abort
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_PROFILE_DEV_PANIC: ${{ matrix.panic }}
+
+    steps:
+      - name: Build with Rust
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            fetch --depth 1 --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          unset GH_TOKEN
+
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends \
+              build-essential pkg-config libclang-dev libssl-dev libudev-dev libasound2-dev \
+              liblzma-dev libfontconfig1-dev libfreetype6-dev libegl-dev \
+              libgl-dev libgles-dev libwayland-dev
+          fi
+
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          time cargo "+$RUST_TOOLCHAIN" build --locked --target-dir target/rust
+
+      - name: Build with Forge
+        env:
+          FORGE_PLUGIN: ${{ matrix.plugin }}
+        run: |
+          umask 022
+          forge_work=$(mktemp -d "$HOME/forge-ci.XXXXXX")
+          forge_executable=forge
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            forge_work=$(cygpath -m "$forge_work")
+            forge_executable=forge.exe
+            export FORGE_EXPERIMENTAL_WINDOWS=1
+          fi
+
+          git clone --depth 1 --branch "$FORGE_VERSION" https://github.com/0xtlt/forge.git "$forge_work/source"
+          test "$(git -C "$forge_work/source" rev-parse HEAD)" = "$FORGE_COMMIT"
+          rustup component add --toolchain "$RUST_TOOLCHAIN" rustc-dev llvm-tools rust-src
+          cargo "+$RUST_TOOLCHAIN" build --locked --release \
+            --manifest-path "$forge_work/source/Cargo.toml" --target-dir "$forge_work/target" \
+            -p rustc_codegen_forge -p forge-tool
+
+          export FORGE_HOME="$forge_work/home"
+          export FORGE_BACKEND="$forge_work/target/release/$FORGE_PLUGIN"
+          export RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN"
+          forge_binary="$forge_work/target/release/$forge_executable"
+          "$forge_binary" doctor
+          time "$forge_binary" build --locked --target-dir target/forge
