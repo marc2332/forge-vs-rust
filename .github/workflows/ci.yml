@@ -11,7 +11,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  RUST_TOOLCHAIN: nightly-2026-11-13
+  RUSTUP_TOOLCHAIN: nightly-2026-11-13
   FORGE_VERSION: v0.1.2
   FORGE_COMMIT: ea3c9c16ea030c49f515d4c52eb50c08c5d535aa
 
@@ -29,7 +29,7 @@ jobs:
         shell: bash
 
     steps:
-      - name: Build with Rust
+      - name: Set up both builds
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -47,15 +47,11 @@ jobs:
               libgl-dev libgles-dev libwayland-dev
           fi
 
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
-          time cargo "+$RUST_TOOLCHAIN" build --locked --target-dir target/rust
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
 
-      - name: Build with Forge
-        run: |
           umask 022
           forge_work=$(mktemp -d "$HOME/forge-ci.XXXXXX")
           export FORGE_HOME="$forge_work/home"
-          export RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN"
           export PATH="$FORGE_HOME/bin:$PATH"
 
           curl --fail --silent --show-error --location --retry 3 \
@@ -64,4 +60,12 @@ jobs:
           sh "$forge_work/install.sh" --version "$FORGE_VERSION"
 
           forge doctor
-          time forge build --locked --target-dir target/forge
+          cargo fetch --locked
+          printf 'FORGE_HOME=%s\n' "$FORGE_HOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$FORGE_HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Build with Rust
+        run: time cargo build --locked --target-dir target/rust
+
+      - name: Build with Forge
+        run: time forge build --locked --target-dir target/forge
