@@ -17,13 +17,16 @@ env:
 
 jobs:
   build:
-    name: Build (${{ matrix.os }})
+    name: Build (${{ matrix.os }}, ${{ matrix.profile }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
+        profile: [dev, release]
+    env:
+      BUILD_PROFILE: ${{ matrix.profile }}
     defaults:
       run:
         shell: bash
@@ -65,7 +68,7 @@ jobs:
           printf '%s\n' "$FORGE_HOME/bin" >> "$GITHUB_PATH"
 
       - name: Build with Rust
-        run: time cargo build --locked --target-dir target/rust
+        run: time cargo build --locked --profile "$BUILD_PROFILE" --target-dir "target/rust-$BUILD_PROFILE"
 
       - name: Build with Forge
-        run: time forge build --locked --target-dir target/forge
+        run: time forge build --locked --profile "$BUILD_PROFILE" --target-dir "target/forge-$BUILD_PROFILE"
