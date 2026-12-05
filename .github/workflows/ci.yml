@@ -12,8 +12,8 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUSTUP_TOOLCHAIN: nightly-2026-11-13
-  FORGE_VERSION: v0.1.2
-  FORGE_COMMIT: ea3c9c16ea030c49f515d4c52eb50c08c5d535aa
+  FORGE_VERSION: v0.1.3
+  FORGE_COMMIT: 3b644fe08c9dd26981d297d13a7eb77c783053ec
 
 jobs:
   build:
