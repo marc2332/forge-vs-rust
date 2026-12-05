@@ -27,6 +27,7 @@ jobs:
         profile: [dev, release]
     env:
       BUILD_PROFILE: ${{ matrix.profile }}
+      BINARY_PROFILE_DIR: ${{ matrix.profile == 'dev' && 'debug' || 'release' }}
     defaults:
       run:
         shell: bash
@@ -68,7 +69,15 @@ jobs:
           printf '%s\n' "$FORGE_HOME/bin" >> "$GITHUB_PATH"
 
       - name: Build with Rust
-        run: time cargo build --locked --profile "$BUILD_PROFILE" --target-dir "target/rust-$BUILD_PROFILE"
+        run: |
+          target_dir="target/rust-$BUILD_PROFILE"
+          time cargo build --locked --profile "$BUILD_PROFILE" --target-dir "$target_dir"
+          binary_size=$(wc -c < "$target_dir/$BINARY_PROFILE_DIR/forge-test")
+          printf 'Rust binary size: %d bytes\n' "$binary_size" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Build with Forge
-        run: time forge build --locked --profile "$BUILD_PROFILE" --target-dir "target/forge-$BUILD_PROFILE"
+        run: |
+          target_dir="target/forge-$BUILD_PROFILE"
+          time forge build --locked --profile "$BUILD_PROFILE" --target-dir "$target_dir"
+          binary_size=$(wc -c < "$target_dir/$BINARY_PROFILE_DIR/forge-test")
+          printf 'Forge binary size: %d bytes\n' "$binary_size" | tee -a "$GITHUB_STEP_SUMMARY"
